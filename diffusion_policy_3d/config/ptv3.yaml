@@ -1,0 +1,346 @@
+# task:
+#   name: robogen_open_door
+#   task_name: robogen_open_door
+#   in_gripper_frame: false
+#   run_eval_rollout: false
+#   image_shape:
+#   - 3
+#   - 640
+#   - 480
+#   shape_meta:
+#     obs:
+#       point_cloud:
+#         shape:
+#         - 1500
+#         - 5
+#         type: point_cloud
+#       agent_pos:
+#         shape:
+#         - 10
+#         type: low_dim
+#     action:
+#       shape:
+#       - 10
+#     goal_gripper_pcd:
+#       shape:
+#       - 12
+#     delta_to_goal_gripper:
+#       shape:
+#       - 12
+#   env_runner:
+#     _target_: diffusion_policy_3d.env_runner.robogen_runner.RoboGenRunner
+#     max_steps: 35
+#     n_obs_steps: ${n_obs_steps}
+#     n_action_steps: ${n_action_steps}
+#     eval_episodes: 3
+#     in_gripper_frame: ${task.in_gripper_frame}
+#     gripper_num_points: 0
+#     start_after_reaching: 0
+#     add_contact: 0
+#     experiment_name: []
+#     experiment_folder: []
+#     use_joint_angle: false
+#     num_point_in_pc: 1500
+#     use_segmask: false
+#     only_handle_points: false
+#     num_worker: 40
+#     observation_mode: act3d
+#     demo_experiment_path: []
+#     only_object: true
+#     use_absolute_waypoint: false
+#     dense_pcd_for_goal: false
+#     point_cloud_mean_centered: false
+#   dataset:
+#     _target_: diffusion_policy_3d.dataset.robogen_dataset.RobogenDataset
+#     zarr_path: debug_dmpbox_drag_sub5primbox_fix4_15x_rwpcd-5-rwcam_zerocent
+#     horizon: ${horizon}
+#     pad_before: ${eval:'${n_obs_steps}-1'}
+#     pad_after: ${eval:'${n_action_steps}-1'}
+#     seed: 42
+#     val_ratio: 0.1
+#     train_ratio: 0.95
+#     max_train_episodes: null
+#     observation_mode: act3d_goal_mlp
+#     enumerate: true
+#     kept_in_disk: true
+#     load_per_step: true
+#     num_load_episodes: 15000
+#     is_pickle: true
+#     dataset_keys:
+#     - state
+#     - action
+#     - point_cloud
+#     - gripper_pcd
+#     - displacement_gripper_to_object
+#     - goal_gripper_pcd
+#     - gripper_state
+#     only_reach_stage: false
+#     augmentation_pcd: true
+#     augmentation_rot: false
+#     augmentation_scale: false
+#     scale_scene_by_pcd: false
+#     use_gripper_state: true
+#     augmentation_goal_gripper_pcd: false
+#     use_absolute_waypoint: false
+#     object_augmentation_high_level: false
+#     mean_x_augmentation_high_level: 0
+#     std_x_augmentation_high_level: 2
+#     mean_y_augmentation_high_level: 0
+#     std_y_augmentation_high_level: 2
+#     mean_angle_z_augmentation_high_level: 0
+#     std_rot_z_augmentation_high_level: 10
+#     prob_x: 0.3
+#     prob_y: 0.3
+#     prob_rot_z: 0.3
+#     prediction_target: action
+#     use_repr_10d: false
+#     pos_ori_imp: false
+#     dp3: false
+defaults:
+  - task: adroit_hammer
+name: train_dp3
+task_name: ${task.name}
+shape_meta: ${task.shape_meta}
+exp_name: "debug"
+horizon: 8
+n_obs_steps: 2
+n_action_steps: 4
+n_latency_steps: 0
+dataset_obs_steps: ${n_obs_steps}
+keypoint_visible_rate: 1.0
+obs_as_global_cond: true
+ptv3_patch_size: 128
+policy:
+  _target_: diffusion_policy_3d.policy.dp3.DP3
+  use_point_crop: true
+  condition_type: film
+  use_down_condition: true
+  use_mid_condition: true
+  use_up_condition: true
+  diffusion_step_embed_dim: 128
+  down_dims:
+  - 512
+  - 1024
+  - 2048
+  crop_shape:
+  - 80
+  - 80
+  cond_transformer_n_head: 2
+  cond_transformer_n_layer: 3
+  encoder_output_dim: 48
+  normalize_action: true
+  scale_scene_by_pcd: false
+  horizon: ${horizon}
+  kernel_size: 5
+  n_action_steps: ${n_action_steps}
+  n_groups: 8
+  n_obs_steps: ${n_obs_steps}
+  noise_scheduler:
+    _target_: diffusers.schedulers.scheduling_ddim.DDIMScheduler
+    num_train_timesteps: 100
+    beta_start: 0.0001
+    beta_end: 0.02
+    beta_schedule: squaredcos_cap_v2
+    clip_sample: true
+    set_alpha_to_one: true
+    steps_offset: 0
+    prediction_type: sample
+  num_inference_steps: 10
+  obs_as_global_cond: true
+  shape_meta: ${shape_meta}
+  use_pc_color: false
+  pointnet_type: pointnet
+  use_normalization: false
+  weight_loss_coef: 1
+  load_pretrained_pointnet: false
+  noise_model_type_weighted_diffusion: pointnet2
+  num_classes_encoder: 128
+  model_invariant: true
+  pointcloud_encoder_cfg:
+    in_channels: 3
+    out_channels: ${policy.encoder_output_dim}
+    use_layernorm: true
+    final_norm: layernorm
+    normal_channel: false
+  use_state: true
+  encoder_type: act3d
+  act3d_encoder_cfg:
+    in_channels: 5
+    num_gripper_points: 4
+    goal_mode: cross_attention_to_goal
+    mode: keep_position_feature_in_attention_feature_with_gripper_displacement_to_closest_object
+    use_mlp: 0
+    self_attention: false
+    use_attn_for_point_features: false
+    pointcloud_backbone: ptv3
+    use_lightweight_unet: 0
+    final_attention: false
+    attention_num_heads: 1
+    attention_num_layers: 2
+    use_repr_10d: false
+    pos_ori_imp: false
+    use_single_goal_point: false
+    ptv3_config:
+      grid_size: 0.01
+      model_config:
+        in_channels: ${policy.act3d_encoder_cfg.in_channels}
+        order:
+        - z
+        - z-trans
+        - hilbert
+        - hilbert-trans
+        stride:
+        - 2
+        - 2
+        - 2
+        enc_depths:
+        - 1
+        - 1
+        - 1
+        - 1
+        enc_channels:
+        - 16
+        - 32
+        - 64
+        - 128
+        enc_num_head:
+        - 1
+        - 2
+        - 4
+        - 8
+        enc_patch_size:
+        - ${ptv3_patch_size}
+        - ${ptv3_patch_size}
+        - ${ptv3_patch_size}
+        - ${ptv3_patch_size}
+        dec_depths:
+        - 1
+        - 1
+        - 1
+        dec_channels:
+        - 16
+        - 32
+        - 64
+        dec_num_head:
+        - 1
+        - 2
+        - 4
+        dec_patch_size:
+        - ${ptv3_patch_size}
+        - ${ptv3_patch_size}
+        - ${ptv3_patch_size}
+        mlp_ratio: 2
+        qkv_bias: true
+        qk_scale: null
+        attn_drop: 0.0
+        proj_drop: 0.0
+        drop_path: 0.05
+        shuffle_orders: true
+        pre_norm: true
+        enable_rpe: false
+        enable_flash: true
+        upcast_attention: false
+        upcast_softmax: false
+        cls_mode: false
+        pdnorm_bn: false
+        pdnorm_ln: false
+        pdnorm_decouple: true
+        pdnorm_adaptive: false
+        pdnorm_affine: true
+        pdnorm_conditions:
+        - ScanNet
+        - S3DIS
+        - Structured3D
+      head_mlp_config:
+        hidden_channels:
+        - 64
+        - ${policy.encoder_output_dim}
+      cls_embed_dim: null
+  prediction_target: action
+  noise_model_type: transformer
+  diffusion_attn_embed_dim: 96
+  transformer_type: default
+  policy_type: low_level
+  weight_loss_weight: 1.0
+  diffusion_loss_weight: 1.0
+  pointnet_encoder_output_dim: 129
+  pointnet_class: pointnet2_super
+  use_gripper_state: true
+  gripper_state_loss_coef: 0.1
+  use_language_embed: false
+  language_embed_dim: 768
+ema:
+  _target_: diffusion_policy_3d.model.diffusion.ema_model.EMAModel
+  update_after_step: 0
+  inv_gamma: 1.0
+  power: 0.75
+  min_value: 0.0
+  max_value: 0.9999
+dataloader:
+  batch_size: 256
+  num_workers: 16
+  shuffle: true
+  pin_memory: true
+  persistent_workers: false
+val_dataloader:
+  batch_size: 256
+  num_workers: 16
+  shuffle: false
+  pin_memory: true
+  persistent_workers: false
+optimizer:
+  _target_: torch.optim.AdamW
+  lr: 0.0001
+  betas:
+  - 0.95
+  - 0.999
+  eps: 1.0e-08
+  weight_decay: 1.0e-06
+training:
+  use_amp: false
+  device: cuda:0
+  seed: 42
+  debug: false
+  resume: false
+  lr_scheduler: cosine
+  lr_warmup_steps: 500
+  num_epochs: 100
+  gradient_accumulate_every: 1
+  use_ema: true
+  rollout_every: 2000
+  checkpoint_every: 5
+  val_every: 5
+  sample_every: 2000
+  max_train_steps: null
+  max_val_steps: null
+  tqdm_interval_sec: 1.0
+  pretrained_weighted_displacement_goal_model: null
+  add_noise_to_goal_gripper_pcd: false
+  cls_weight: null
+  close_open_ratio: 0.209
+logging:
+  group: ${exp_name}
+  id: null
+  mode: online
+  name: ${exp_name}_${training.seed}
+  project: dp3
+  resume: true
+  tags:
+  - dp3
+eval_first: 0
+checkpoint:
+  save_ckpt: true
+  topk:
+    monitor_key: test_mean_score
+    mode: max
+    k: 1
+    format_str: epoch={epoch:04d}-test_mean_score={test_mean_score:.3f}.ckpt
+  save_last_ckpt: true
+  save_last_snapshot: false
+load_checkpoint_path: null
+load_policy_path: null
+load_exclude_keys: []
+multi_run:
+  run_dir: data/${exp_name}/${now:%Y.%m.%d}/${now:%H.%M.%S}_${name}_${task_name}
+  wandb_name_base: ${exp_name}_${now:%Y.%m.%d-%H.%M.%S}_${name}_${task_name}
+use_pretrained_high_level_policy_as_low_level_input: false

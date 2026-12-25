@@ -1,0 +1,98 @@
+name: genphri_human
+task_name: genphri_human
+in_gripper_frame: false
+run_eval_rollout: false
+image_shape:
+- 3
+- 640
+- 480
+shape_meta:
+  obs:
+    point_cloud:
+      shape:
+      - 4500
+      - 3
+      type: point_cloud
+    agent_pos:
+      shape:
+      - 10
+      type: low_dim
+  action:
+    shape:
+    - 10
+  goal_gripper_pcd:
+    shape:
+    - 12
+  delta_to_goal_gripper:
+    shape:
+    - 12
+env_runner:
+  _target_: diffusion_policy_3d.env_runner.robogen_runner.RoboGenRunner
+  max_steps: 35
+  n_obs_steps: ${n_obs_steps}
+  n_action_steps: ${n_action_steps}
+  eval_episodes: 3
+  in_gripper_frame: ${task.in_gripper_frame}
+  gripper_num_points: 0
+  start_after_reaching: 0
+  add_contact: 0
+  experiment_name: []
+  experiment_folder: []
+  use_joint_angle: false
+  num_point_in_pc: 4500
+  use_segmask: false
+  only_handle_points: false
+  num_worker: 40
+  observation_mode: act3d
+  demo_experiment_path: []
+  only_object: true
+  use_absolute_waypoint: false
+  dense_pcd_for_goal: false
+  point_cloud_mean_centered: false
+dataset:
+  _target_: diffusion_policy_3d.dataset.robogen_dataset.RobogenDataset
+  zarr_path: debug_dmpbox_drag_sub5primbox_fix4_15x_rwpcd-5-rwcam_zerocent
+  horizon: ${horizon}
+  pad_before: ${eval:'${n_obs_steps}-1'}
+  pad_after: ${eval:'${n_action_steps}-1'}
+  seed: 42
+  val_ratio: 0.1
+  train_ratio: 0.95
+  max_train_episodes: null
+  observation_mode: act3d_goal_mlp
+  enumerate: true
+  kept_in_disk: true
+  load_per_step: true
+  num_load_episodes: 15000
+  is_pickle: true
+  dataset_keys:
+  - state
+  - action
+  - point_cloud
+  - gripper_pcd
+  - displacement_gripper_to_object
+  - goal_gripper_pcd
+  - gripper_state
+  only_reach_stage: false
+  augmentation_pcd: true
+  augmentation_rot: false
+  augmentation_scale: false
+  scale_scene_by_pcd: false
+  use_gripper_state: true
+  augmentation_goal_gripper_pcd: false
+  use_absolute_waypoint: false
+  use_stored_action_chunk: false
+  object_augmentation_high_level: false
+  mean_x_augmentation_high_level: 0
+  std_x_augmentation_high_level: 2
+  mean_y_augmentation_high_level: 0
+  std_y_augmentation_high_level: 2
+  mean_angle_z_augmentation_high_level: 0
+  std_rot_z_augmentation_high_level: 10
+  prob_x: 0.3
+  prob_y: 0.3
+  prob_rot_z: 0.3
+  prediction_target: action
+  use_repr_10d: false
+  pos_ori_imp: false
+  dp3: false
